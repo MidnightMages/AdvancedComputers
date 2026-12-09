@@ -93,10 +93,12 @@ public class LuaFsFileUD implements LuaUserData {
             return LuaObject.NIL;
 
         var sb = new StringBuilder(Math.min(contents.size() - ptr, count));
+        var ptrIncrement = 0;
         for (long i = ptr; i < Math.min(contents.size(), (long) ptr + (long) count); i++) { // needs to be long so that ptr+int32.maxVal doesnt overflow
             sb.append(contents.get((int) i));
-            ptr++;
+            ptrIncrement++;
         }
+        ptr += ptrIncrement;
 
         return LuaObject.of(sb.toString());
     }
