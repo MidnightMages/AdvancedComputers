@@ -12,6 +12,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -43,6 +44,7 @@ public final class InternetUD extends BaseAcComponent {
     private boolean isHttpEnabled() {
         return Config.componentInternetHttpEnabled;
     }
+
     private boolean isConnectedToWan() {
         return this.acVm.computerBlockEntity.getNetworkNode().isConnectedToWan();
     }
@@ -162,7 +164,7 @@ public final class InternetUD extends BaseAcComponent {
         HttpRequest req = reqBuilder.build();
         var client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build();
 
-        return new HttpResponseUD(client.sendAsync(req, HttpResponse.BodyHandlers.ofString()));
+        return new HttpResponseUD(client.sendAsync(req, HttpResponse.BodyHandlers.ofByteArray()));
     }
 
     @Override
@@ -178,10 +180,10 @@ public final class InternetUD extends BaseAcComponent {
     }
 
     public static class HttpResponseUD implements LuaUserData {
-        private HttpResponse<String> resp = null; // this being null means that the http response is not yet available, e.g. when deserializing
-        private CompletableFuture<HttpResponse<String>> req = null; // this being null means that we lost it during deserialization
+        private HttpResponse<byte[]> resp = null; // this being null means that the http response is not yet available, e.g. when deserializing
+        private CompletableFuture<HttpResponse<byte[]>> req = null; // this being null means that we lost it during deserialization
 
-        public HttpResponseUD(CompletableFuture<HttpResponse<String>> req) {
+        public HttpResponseUD(CompletableFuture<HttpResponse<byte[]>> req) {
             assert req != null;
             this.req = req;
         }
@@ -221,16 +223,31 @@ public final class InternetUD extends BaseAcComponent {
             return resp.statusCode();
         }
 
-        @LuaCallable
         public String getResponseBody() {
             waitForCompletion();
-            return resp.body();
+            return new String(resp.body(), StandardCharsets.UTF_8);
         }
 
         @LuaCallable
         public int getResponseBodySize() {
             waitForCompletion();
-            return resp.body().length();
+            return getResponseBody().length();
+        }
+
+        @LuaCallable
+        public LuaObject getResponseBodyBytes() {
+            waitForCompletion();
+            var arr = new LuaObject[getResponseBodySizeBytes()];
+            for (int i = 0; i < arr.length; i++) {
+                arr[i] = LuaObject.of(resp.body()[i] & 0xFF);
+            }
+            return LuaObject.tableFromArray(arr);
+        }
+
+        @LuaCallable
+        public int getResponseBodySizeBytes() {
+            waitForCompletion();
+            return resp.body().length;
         }
 
         @LuaCallable
