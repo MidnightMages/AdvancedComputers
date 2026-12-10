@@ -41,7 +41,7 @@ public class ManagedMassStorageUD extends BaseMassStorageUD {
      * Use this for the initial creation only. For the deserialization mainly use {@link #luaDeserialize(LuaObject[], ByteArrayReader, Queue, Object)} instead.
      */
     public static ManagedMassStorageUD initFromItemStack(String storageFamilyName, int totalCapacityBytes) {
-        return new ManagedMassStorageUD(storageFamilyName,  totalCapacityBytes);
+        return new ManagedMassStorageUD(storageFamilyName, totalCapacityBytes);
     }
 
     /**
@@ -81,7 +81,7 @@ public class ManagedMassStorageUD extends BaseMassStorageUD {
 
     private void setBasePathAndConvertFs(int diskId) {
         diskStorageId = diskId;
-        var rootPath =  AcPaths.getManagedDiskFolderPath(diskStorageId);
+        var rootPath = AcPaths.getManagedDiskFolderPath(diskStorageId);
         this._dont_use_directly_fsRealBasePath = rootPath;
         try {
             Files.createDirectories(rootPath);
@@ -128,7 +128,7 @@ public class ManagedMassStorageUD extends BaseMassStorageUD {
 
     // ########################## LUA API RELATED ##########################
     private static final HashSet<String> supportedBaseFileModes = new HashSet<>(List.of(new String[]{
-            "r", "w", "a", "r+", "w+"//, "rb", "wb", "ab", "r+b", "w+b"
+            "r", "w", "a", "r+", "w+", "rb", "wb", "ab", "r+b", "w+b"
     }));
 
     @LuaCallable
@@ -152,30 +152,32 @@ public class ManagedMassStorageUD extends BaseMassStorageUD {
 
         var baseMode = mode.charAt(0);
         boolean isPlusMode = mode.contains("+");
+        boolean isBinaryMode = mode.contains("b");
         LuaFsFileUD handle;
         switch (baseMode) {
             case 'r' -> {
                 if (!fileExists(filePath))
                     throw new LuaJavaError("file '%s' does not exist".formatted(filePath));
-                handle = createFileHandle(encodedFilePath, false, true, isPlusMode, false, false);
+                handle = createFileHandle(encodedFilePath, false, true, isPlusMode, false, false, isBinaryMode);
             }
             case 'w' -> {
-                handle = createFileHandle(encodedFilePath, true, isPlusMode, true, false, true);
+                handle = createFileHandle(encodedFilePath, true, isPlusMode, true, false, true, isBinaryMode);
                 handle.clear();
             }
             case 'a' -> {
-                handle = createFileHandle(encodedFilePath, true, false, true, true, false);
+                handle = createFileHandle(encodedFilePath, true, false, true, true, false, isBinaryMode);
             }
             default -> throw new IllegalStateException("unreachable");
         }
         return handle;
     }
 
-    public LuaFsFileUD createFileHandle(String filePath, boolean autocreate, boolean handleCanRead, boolean handleCanWrite, boolean isAppendMode, boolean clearFileOnOpen) {
+    public LuaFsFileUD createFileHandle(String filePath, boolean autocreate, boolean handleCanRead, boolean handleCanWrite, boolean isAppendMode, boolean clearFileOnOpen,
+                                        boolean isBinaryMode) {
         if (openFilehandles.containsKey(new File(filePath)))
             throw new LuaJavaError("file is already opened");
 
-        return new LuaFsFileUD(this, autocreate, filePath, handleCanRead, handleCanWrite, isAppendMode, clearFileOnOpen);
+        return new LuaFsFileUD(this, autocreate, filePath, handleCanRead, handleCanWrite, isAppendMode, clearFileOnOpen, isBinaryMode);
     }
 
     @LuaCallable
@@ -190,7 +192,7 @@ public class ManagedMassStorageUD extends BaseMassStorageUD {
         try (var objects = Files.list(realFsPath)) {
             return LuaObject.tableFromArray(objects.map(x -> {
                 var luaPath = decodeFilename(x.subpath(getFsRealBasePath().getNameCount() + depth, x.getNameCount()).toString())
-                        .replace("\\","/");
+                        .replace("\\", "/");
                 return LuaObject.of(Files.isDirectory(x) ? luaPath + "/" : luaPath);
             }).toArray(LuaObject[]::new));
         } catch (IOException e) {
@@ -405,7 +407,6 @@ public class ManagedMassStorageUD extends BaseMassStorageUD {
     /**
      * Takes in a virtual path, and attempts to convert it to a directory or file path, depending on what exists.
      * If assertDirectory is set to true, throws if it is not a directory.
-     *
      */
     private PathSearchResult getRealFileOrDirectoryPath(String virtualFsPath, boolean assertDirectory) {
         var realPath = getRealFsPath(normalizeEncodeAbsFilePath(virtualFsPath));
@@ -487,7 +488,7 @@ public class ManagedMassStorageUD extends BaseMassStorageUD {
     /**
      * Called when a new file handle has been opened
      *
-     * @param path   the path of the referenced file. This is the in-fs path, so independent to the host filesystem path
+     * @param path the path of the referenced file. This is the in-fs path, so independent to the host filesystem path
      */
     void onFileHandleOpened(String path, LuaFsFileUD handle) {
         RuntimeAssert.RuntimeAssert(!path.endsWith("/"), "unexpected path format");
