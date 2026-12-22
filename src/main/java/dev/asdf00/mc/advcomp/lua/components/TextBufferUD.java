@@ -18,7 +18,7 @@ import java.util.*;
 public final class TextBufferUD implements LuaUserData {
     private static final char[] EMPTY_CHAR_ARRAY = new char[0];
     private static final byte[] EMPTY_BYTE_ARRAY = new byte[0];
-    
+
     @LuaExposed(LuaExposed.Policy.READ)
     public int width;
     @LuaExposed(LuaExposed.Policy.READ)
@@ -173,8 +173,11 @@ public final class TextBufferUD implements LuaUserData {
                         break lineLoop;
                     }
                     case '\r' -> {
-                        // carriage return jumps back to the start of the line
-                        x = 0;
+                        // workaround for a \r\n lineendings in windows multiline strings being replaced with all \0
+                        if (printed < uText.length() && uText.charAt(printed) != '\n') {
+                            // carriage return jumps back to the start of the line
+                            x = 0;
+                        }
                     }
                     case '\b' -> {
                         if (x > 0) {
