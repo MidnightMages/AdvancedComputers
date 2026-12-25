@@ -111,9 +111,28 @@ local function sendHttpRequestAssertSuccessBinary(...)
     return resp:getResponseBodyBytes()
 end
 
+---comment
+---@param a string
+---@param b string
+---@return boolean
+local function isVersionGreaterThan(a, b)
+    local splittedA = string.split(a, ".")
+    local splittedB = string.split(b, ".")
+    assert(#splittedA == #splittedB)
+    for i = 1, #splittedA do
+        local numA = assert(tonumber(splittedA[i]), "unparsable version A")
+        local numB = assert(tonumber(splittedB[i]), "unparsable version B")
+        if numA > numB then return true end -- definitely greater at this point
+    end
+    return false -- equal or less
+end
+
 local function getAndParseOnlinePackageLists()
     ---@type ApmPackage[]
     local rv = {}
+
+    ---@type table<string,ApmPackage>
+    local rv_packages_marked_as_latest = {} -- key: packageName, value: packageObject
 
     local sourcesFiles = fs:list("/etc/apm/sources")
     for _, sourceFileName in ipairs(sourcesFiles) do
@@ -134,6 +153,19 @@ local function getAndParseOnlinePackageLists()
                         for _, value in ipairs(currPkgs) do
                             value["__apm_package_channel_url"] = packageChannelUrl
                             table.insert(rv, value)
+                            if value.IsLatestVersionInHere == "true" then
+                                local existingLatest = rv_packages_marked_as_latest[value.name]
+                                if existingLatest == nil then -- no previous latest version --> this is a first latest one
+                                    rv_packages_marked_as_latest[value.name] = value
+                                else 
+                                    if isVersionGreaterThan(value.version, existingLatest.version) then -- if new one is later than the existing one
+                                        existingLatest.IsLatestVersionInHere = "false"
+                                        rv_packages_marked_as_latest[value.name] = value
+                                    else -- if the existing one is still later
+                                        value.IsLatestVersionInHere = "false"
+                                    end
+                                end
+                            end
                         end
                     end
                 end
@@ -231,12 +263,12 @@ local _allAvailablePackages = nil
 local function allAvailablePackages_getter()
     if not _allAvailablePackages then
         _allAvailablePackages = getAndParseOnlinePackageLists()
-        print("All latest packages:")
+        --[[print("All latest packages:")
         for _,pkg in ipairs(_allAvailablePackages) do
             if pkg.IsLatestVersionInHere == "true" then
                 print(pkg.name ..": "..pkg.version)
             end
-        end
+        end]]
     end
     
     return _allAvailablePackages
@@ -293,6 +325,7 @@ local function install(wantedPackages) -- like apt update + apt install
             if localPkg.name == toProcessNow then
                 locallyInstalledVersion = localPkg
                 metaInfo["__apm_isUpgrade"] = true
+                metaInfo["__apm_existing_local_package"] = locallyInstalledVersion
                 break
             end
         end
@@ -332,8 +365,16 @@ local function install(wantedPackages) -- like apt update + apt install
 
     -- for each package:
     for _, toUpdateOrInstall in ipairs(actualPackagesToInstallOrUpdate) do
-        print(("Installing %s:%s"):format(toUpdateOrInstall.name, toUpdateOrInstall.version))
         local isUpgrade = toUpdateOrInstall["__apm_isUpgrade"] == true
+        if isUpgrade then
+            print(("Upgrading %s:%s to new version %s"):format(
+                toUpdateOrInstall.name, 
+                assert(toUpdateOrInstall.__apm_existing_local_package, "should provably be present").version, 
+                toUpdateOrInstall.version)
+            )
+        else
+            print(("Installing %s:%s"):format(toUpdateOrInstall.name, toUpdateOrInstall.version))
+        end
         local srcFilename = localFilenamesToInstall[toUpdateOrInstall]
         local f = fs:open(srcFilename, "rb")
         local pkg_nameStr = readIntegerLengthStringFromFileHandle(f, 2)
@@ -461,7 +502,13 @@ local function update() -- like apt update + apt upgrade
             ---@diagnostic disable-next-line: undefined-field
             if availablePkg.IsLatestVersionInHere == "true" and availablePkg.name == installedPkg.name then
                 if availablePkg.version ~= installedPkg.version then
-                    table.insert(toUpdate, installedPkg.name)
+                    if isVersionGreaterThan(availablePkg.version, installedPkg.version) then
+                        table.insert(toUpdate, installedPkg.name)
+                    else
+                        print(("WARNING: Refusing to downgrade locally installed package %s:%s to new latest version %s.")
+                            :format(installedPkg.name, installedPkg.version, availablePkg.version)
+                        )
+                    end
                 end
                 break
             end
@@ -539,6 +586,43 @@ local function remove(unwantedPackages) -- like apt remove
     saveInstalledPackagesList()
 end
 
+---@param _searchString string
+local function search(_searchString)
+    local searchString = string.trim(string.lower(_searchString))
+    local foundPackages = {}
+    for _, pkg in ipairs(allAvailablePackages_getter()) do
+        if pkg.IsLatestVersionInHere == "true" and ( -- if latest
+                (string.find(string.lower(pkg.name), searchString, 1, true) ~= nil) or (string.find(string.lower(pkg.Description), searchString, 1, true) ~= nil) -- if name or description matches
+            ) then
+            table.insert(foundPackages, pkg)
+        end
+    end
+    if #foundPackages == 0 then
+        print("No matches found.")
+    else
+        local function uppercaseMatchesCaseInsensitive(text, searchString_, transformationFunc)
+            local startIdx = 1
+            local replaced = ""
+            while true do
+                local s, e = string.find(string.lower(text), string.lower(searchString_), startIdx)
+                if e == nil then
+                    replaced = replaced..string.sub(text,startIdx)
+                    break
+                end
+                assert(s, "provable as e!=nil should imply s!=nil")
+                replaced = replaced..string.sub(text,startIdx,s-1)..transformationFunc(string.sub(text,s,e))
+                startIdx = e+1
+            end
+            return replaced
+        end
+
+        print("Found matches:")
+        for _, pkg in ipairs(foundPackages) do
+            print(("%s:%s: %s"):format(pkg.name, pkg.version, uppercaseMatchesCaseInsensitive(pkg.Description, searchString, string.upper)))
+        end
+    end
+end
+
 -- for the initial setup, tell apm which package versions are already installed on the system, and just install those ones again, while ignoring that the destination files already exist.
 -- though, cleaner would be to just generate the metadata and maybe omit some filehashes or some info thats not absolutely necessary
 
@@ -555,6 +639,8 @@ elseif operation == "remove" then
     remove(table.pack(select(2,table.unpack(splitted))))
 elseif operation == "upgrade" then
     update()
+elseif operation == "search" then
+    search(table.concat(splitted, " ", 2))
 else
     print(([=[Error: Unsupported operation '%s'. Usage: 
 Install or update one or more packages
@@ -562,6 +648,7 @@ Install or update one or more packages
 Update all packages:
     apm upgrade
 Remove one or more packages:
-    apm remove <packageName> [packageName ...]]=]):format(operation))
+    apm remove <packageName> [packageName ...]
+Search for packages:
+    apm search <case insensitive search string>]=]):format(operation))
 end
-print("done")
