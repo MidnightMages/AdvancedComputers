@@ -223,6 +223,7 @@ public final class InternetUD extends BaseAcComponent {
             return resp.statusCode();
         }
 
+        @LuaCallable
         public String getResponseBody() {
             waitForCompletion();
             return new String(resp.body(), StandardCharsets.UTF_8);
