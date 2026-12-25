@@ -1,0 +1,30 @@
+Package: advancedos: 1.0.3
+name: advancedos
+version: 1.0.3
+installedAsDependency: false
+installedFiles: /boot.lua;/lib/argparse.lua;/lib/filesystem.lua;/lib/inputHelper.lua;/lib/kernel.lua;/lib/process.lua;/lib/redio.lua;/lib/screenHelper.lua;/lib/shell.lua;/sys/drivers/filesystem.lua;/sys/drivers/process.lua;/sys/drivers/redio.lua;/sys/kernel.lua;/sys/stringhelpers.lua;/root/.bongorc
+
+Package: apm: 1.0.8
+name: apm
+version: 1.0.8
+installedAsDependency: false
+installedFiles: /bin/apm.lua;/etc/apm/sources/main
+
+Package: coreutils: 1.0.0
+name: coreutils
+version: 1.0.0
+installedAsDependency: false
+installedFiles: /bin/cp.lua;/bin/ls.lua;/bin/lua.lua;/bin/rm.lua;/bin/sh.lua
+
+Package: misc: 1.0.0
+name: misc
+version: 1.0.0
+installedAsDependency: false
+installedFiles: /bin/pasteToFile.lua;/bin/screenfetch.lua;/bin/uefiMinify.lua
+
+Package: nano: 1.0.0
+name: nano
+version: 1.0.0
+installedAsDependency: false
+installedFiles: /bin/nano.lua
+

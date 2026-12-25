@@ -86,6 +86,13 @@ function fs:writeAllText(filePath, content)
     handle:close()
 end
 
+function fs:writeAllBytes(filePath, content)
+    local drive, drivePath = findDriveAndDrivePath(filePath)
+    local handle = drive:open(drivePath, "wb")
+    handle:write(content)
+    handle:close()
+end
+
 function fs:appendAllText(filePath, content)
     local drive, drivePath = findDriveAndDrivePath(filePath)
     local handle = drive:open(drivePath, "a")
@@ -121,7 +128,7 @@ end
 function fs:list(filePath)
     local drive, drivePath = findDriveAndDrivePath(filePath)
     local res = drive:list(drivePath)
-    if not string.endsWith(filePath, "/") then filePath = filePath + "/" end
+    if not string.endsWith(filePath, "/") then filePath = filePath .. "/" end
     for prefix, _ in pairs(mounts) do
         --print("checking", prefix, filePath, #string.split(prefix:sub(#filePath+1),"/"), prefix:sub(#filePath+1), string.charCount(prefix:sub(#filePath+1), "/"))
         if string.startsWith(prefix, filePath) then -- and #string.split(prefix:sub(#filePath+1),"/") == 1
@@ -160,6 +167,12 @@ function fs:copyRecursive(srcPath, destPath, blacklistOrNil, verboseOrNil)
     for _, f in ipairs(fs:list(srcPath)) do
         fs:copyRecursive(srcPath .. f, destPath .. f, blacklistOrNil, verboseOrNil)
     end
+end
+
+function fs:open(filePath, modeOrRead)
+    modeOrRead = modeOrRead or "r"    
+    local drive, drivePath = findDriveAndDrivePath(filePath)
+    return drive:open(drivePath, modeOrRead)
 end
 
 function fs:init(bootDrive)
