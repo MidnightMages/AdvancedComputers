@@ -9,6 +9,7 @@ function string.endsWith(str, suffix)
 end
 
 function string.trimRight(str, toTrim)
+    toTrim = toTrim or " "
     assert(#toTrim == 1, "toTrim must be exactly of length 1")
     local lastLetterToTrim = #str
     while lastLetterToTrim >= 1 do
@@ -19,6 +20,24 @@ function string.trimRight(str, toTrim)
         end
     end
     return str:sub(1, lastLetterToTrim)
+end
+
+function string.trimLeft(str, toTrim)
+    toTrim = toTrim or " "
+    assert(#toTrim == 1, "toTrim must be exactly of length 1")
+    local firstLetterToKeep = 1
+    while firstLetterToKeep < #str do
+        if str:sub(firstLetterToKeep, firstLetterToKeep) == toTrim then
+            firstLetterToKeep = firstLetterToKeep + 1
+        else
+            break
+        end
+    end
+    return str:sub(firstLetterToKeep, #str)
+end
+
+function string.trim(str, toTrim)
+    return string.trimLeft(string.trimRight(str, toTrim or " "))
 end
 
 function string.startsWith(str, prefix)

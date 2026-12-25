@@ -56,7 +56,6 @@ if not buffer then
     error("NANO could not allocate a text buffer: " .. tostring(errMsg))
 end
 
-
 -- helpers
 local function padRight(str, len, filler)
     if #str >= len then
